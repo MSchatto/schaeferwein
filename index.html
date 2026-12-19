@@ -136,6 +136,11 @@
     .cart-row > strong { text-align: right; }
     .quantity { display: flex; align-items: center; gap: 7px; }
     .quantity .button { min-width: 44px; padding-inline: 8px; }
+    .quick-wine { display: grid; gap: 7px; padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+    .quick-wine p { margin: 0; }
+    .quick-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin-top: 16px; }
+    .quick-controls input { width: 74px; text-align: center; }
+    .quick-total { margin: 0 0 10px; white-space: nowrap; }
     .totals { margin: 15px 0; }
     .last-total { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 700; }
     .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
@@ -272,6 +277,35 @@
     </div>
   </footer>
 
+  <dialog id="quick-cart" aria-labelledby="quick-title">
+    <form method="dialog" id="quick-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="quick-title">Im Warenkorb</h2>
+        <button class="button outline" type="submit" value="continue" autofocus aria-label="Warenkorbfenster schließen">Schließen</button>
+      </div>
+      <div class="quick-wine">
+        <h3 id="quick-wine"></h3>
+        <p id="quick-details" class="muted"></p>
+        <p id="quick-unit"></p>
+      </div>
+      <div class="quick-controls">
+        <div class="field">
+          <label for="quick-quantity">Flaschen im Warenkorb</label>
+          <div class="quantity">
+            <button type="button" class="button outline" id="quick-minus" aria-label="Eine Flasche weniger">−</button>
+            <input id="quick-quantity" type="number" min="1" max="99" step="1" inputmode="numeric" required>
+            <button type="button" class="button outline" id="quick-plus" aria-label="Eine Flasche mehr">+</button>
+          </div>
+        </div>
+        <p class="quick-total">Gesamt <strong id="quick-total" aria-live="polite"></strong></p>
+      </div>
+      <div class="actions">
+        <button class="button outline" type="submit" value="continue">Weiter einkaufen</button>
+        <button class="button" type="submit" value="cart">Zum Warenkorb</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="cart" aria-labelledby="cart-title">
     <div class="dialog-head"><h2 id="cart-title">Warenkorb</h2><form method="dialog"><button class="button outline" autofocus>Schließen</button></form></div>
     <div id="cart-items"></div>
@@ -381,6 +415,9 @@
     const categorySelect = byId('wine-category');
     const tasteSelect = byId('wine-taste');
     const cartDialog = byId('cart');
+    const quickCart = byId('quick-cart');
+    const quickQuantity = byId('quick-quantity');
+    let quickWine = null;
 
     try {
       const stored = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
@@ -493,6 +530,32 @@
         : `${titleFor(wine)}: ${quantity} im Warenkorb.`;
     }
 
+    function updateQuickCart() {
+      const quantity = cart.get(quickWine.id) || 1;
+      quickQuantity.value = quantity;
+      byId('quick-minus').disabled = quantity === 1;
+      byId('quick-plus').disabled = quantity === 99;
+      byId('quick-total').textContent = money(quickWine.cents * quantity);
+    }
+
+    function chooseWine(wine) {
+      if (!wine || wine.soldOut) return;
+      changeQuantity(wine, 1);
+      quickWine = wine;
+      byId('quick-wine').textContent = titleFor(wine);
+      byId('quick-details').textContent = `${categories[wine.category]} · ${number.format(wine.ml / 1000)} l · Nr. ${wine.id}`;
+      byId('quick-unit').textContent = `${money(wine.cents)} pro Flasche`;
+      updateQuickCart();
+      quickCart.showModal();
+    }
+
+    function setQuickQuantity(quantity) {
+      if (!quickWine || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) return;
+      const previous = cart.get(quickWine.id) || 0;
+      if (quantity !== previous) changeQuantity(quickWine, quantity - previous);
+      updateQuickCart();
+    }
+
     function showDialog(id) {
       const dialog = byId(id);
       if (!dialog?.open) dialog?.showModal();
@@ -502,13 +565,25 @@
     searchInput.addEventListener('input', renderWines);
     byId('wine-cards').addEventListener('click', event => {
       const button = event.target.closest('[data-add]');
-      if (button) changeQuantity(products.get(button.dataset.add), 1);
+      if (button) chooseWine(products.get(button.dataset.add));
     });
     byId('cart-items').addEventListener('click', event => {
       const button = event.target.closest('[data-quantity]');
       if (button) changeQuantity(products.get(button.dataset.quantity), Number(button.dataset.change));
     });
     byId('open-cart').addEventListener('click', () => showDialog('cart'));
+    quickQuantity.addEventListener('change', () => {
+      if (quickQuantity.validity.valid) setQuickQuantity(quickQuantity.valueAsNumber);
+      else updateQuickCart();
+    });
+    byId('quick-minus').addEventListener('click', () => setQuickQuantity((cart.get(quickWine.id) || 1) - 1));
+    byId('quick-plus').addEventListener('click', () => setQuickQuantity((cart.get(quickWine.id) || 1) + 1));
+    byId('quick-form').addEventListener('submit', event => {
+      event.preventDefault();
+      if (quickQuantity.validity.valid) setQuickQuantity(quickQuantity.valueAsNumber);
+      quickCart.close();
+      if (event.submitter?.value === 'cart') showDialog('cart');
+    });
     document.querySelectorAll('[data-dialog]').forEach(link => link.addEventListener('click', event => {
       event.preventDefault();
       showDialog(link.dataset.dialog);
