@@ -229,7 +229,7 @@
       <p class="muted" id="result-count" role="status"></p>
       <div class="cards" id="wine-cards"></div>
       <noscript><p>Für die Shop-Vorschau wird JavaScript benötigt.</p></noscript>
-      <p class="shop-note">Alle Weine und Sekte enthalten Sulfite. Preise und Warenkorb dienen der Ansicht. Bestellungen sind deaktiviert. <a href="#versand" data-dialog="versand">Versand und Zahlung</a></p>
+      <p class="shop-note">Preise und Warenkorb dienen der Ansicht. Bestellungen sind deaktiviert. <a href="#versand" data-dialog="versand">Versand und Zahlung</a></p>
       <p class="accessible" id="shop-status" role="status"></p>
     </section>
 
@@ -451,13 +451,15 @@
     }
 
     function wineDetails(wine) {
+      const containsSulfites = wine.containsSulfites ??
+        ['white', 'rose', 'red', 'mixed', 'sparkling'].includes(wine.category);
       const lines = [
         ['Artikel', wine.id],
         ['Füllmenge', `${number.format(wine.ml / 1000)} l`],
         ['Alkohol', wine.alcohol == null ? null : `${number.format(wine.alcohol)} % vol.`],
         ['Restzucker', wine.sugar == null ? null : `${number.format(wine.sugar)} g/l`],
         ['Säure', wine.acidity == null ? null : `${number.format(wine.acidity)} g/l`],
-        ['Allergene', ['white', 'rose', 'red', 'mixed', 'sparkling'].includes(wine.category) ? 'Enthält Sulfite' : null]
+        ['Allergene', containsSulfites ? 'Enthält Sulfite' : null]
       ];
       return lines.filter(([, value]) => value != null)
         .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
@@ -601,6 +603,7 @@
         (wine.year === null || Number.isSafeInteger(wine.year)) &&
         Number.isSafeInteger(wine.ml) && wine.ml > 0 && Number.isSafeInteger(wine.cents) && wine.cents > 0 &&
         [wine.alcohol, wine.sugar, wine.acidity].every(value => value === null || Number.isFinite(value)) &&
+        (wine.containsSulfites == null || typeof wine.containsSulfites === 'boolean') &&
         wine.soldOut === false;
     }
 
